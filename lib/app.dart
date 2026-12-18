@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -42,9 +43,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   int _index = 0;
 
   static const _destinations = <ShellDestination>[
-    (icon: Icons.list_alt, label: 'Historial'),
-    (icon: Icons.bar_chart, label: 'Semana'),
-    (icon: Icons.emoji_events_outlined, label: 'Récords'),
+    (icon: LucideIcons.history, label: 'Historial'),
+    (icon: LucideIcons.chartColumn, label: 'Semana'),
+    (icon: LucideIcons.trophy, label: 'Récords'),
   ];
 
   @override
@@ -52,7 +53,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     final auth = ref.watch(authControllerProvider);
     final email = auth is SignedIn ? auth.email : '';
     return AdaptiveShell(
-      brand: Icons.fitness_center,
+      brand: LucideIcons.dumbbell,
       title: 'workout',
       destinations: _destinations,
       index: _index,
@@ -60,7 +61,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       actions: [
         IconButton(
           tooltip: 'Cerrar sesión ($email)',
-          icon: const Icon(Icons.logout),
+          icon: const Icon(LucideIcons.logOut),
           onPressed: () => ref.read(authControllerProvider.notifier).logout(),
         ),
       ],
