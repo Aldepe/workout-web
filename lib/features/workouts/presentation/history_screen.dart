@@ -1,10 +1,13 @@
+import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../data/models.dart';
 import '../data/workouts_repository.dart';
 import 'history_controller.dart';
+import '../../../ui/motion.dart';
 import '../../../ui/theme.dart';
 import 'new_workout_screen.dart';
 
@@ -34,24 +37,49 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     super.dispose();
   }
 
-  Future<void> _openNewWorkout() async {
-    final created = await Navigator.of(
-      context,
-    ).push<bool>(MaterialPageRoute(builder: (_) => const NewWorkoutScreen()));
-    if (created == true) await ref.read(historyControllerProvider.notifier).refresh();
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(historyControllerProvider);
     final controller = ref.read(historyControllerProvider.notifier);
+    final firstLoad = state.items.isEmpty && state.loading;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Historial')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _openNewWorkout,
-        icon: const Icon(Icons.add),
-        label: const Text('Nuevo entreno'),
+      // The pill grows into the form and shrinks back on close (ADR-0024).
+      floatingActionButton: OpenContainer<bool>(
+        transitionDuration: Motion.reduced(context) ? Motion.fast : Motion.slow,
+        transitionType: ContainerTransitionType.fadeThrough,
+        closedShape: const StadiumBorder(),
+        closedColor: Tokens.text,
+        closedElevation: 0,
+        openColor: Tokens.background,
+        middleColor: Tokens.background,
+        openElevation: 0,
+        tappable: false,
+        onClosed: (created) {
+          if (created == true) controller.refresh();
+        },
+        openBuilder: (context, _) => const NewWorkoutScreen(),
+        closedBuilder: (context, open) => Pressable(
+          child: InkWell(
+            onTap: open,
+            customBorder: const StadiumBorder(),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(LucideIcons.plus, size: 20, color: Tokens.background),
+                  SizedBox(width: 8),
+                  Text(
+                    'Nuevo entreno',
+                    style: TextStyle(color: Tokens.background, fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
       body: Column(
         children: [
@@ -66,7 +94,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           Expanded(
             child: RefreshIndicator(
               onRefresh: controller.refresh,
-              child: state.items.isEmpty && !state.loading
+              child: firstLoad
+                  ? const _HistorySkeleton()
+                  : state.items.isEmpty && !state.loading
                   ? ListView(
                       children: const [
                         SizedBox(height: 120),
@@ -84,11 +114,39 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                             child: Center(child: CircularProgressIndicator()),
                           );
                         }
-                        return _WorkoutCard(workout: state.items[index]);
+                        final workout = state.items[index];
+                        // Keyed by id: a card cascades in once, when it first appears;
+                        // later pages (index >= Motion.maxStaggered) just show up.
+                        return Rise(
+                          key: ValueKey(workout.id),
+                          index: index,
+                          child: _WorkoutCard(workout: workout),
+                        );
                       },
                     ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HistorySkeleton extends StatelessWidget {
+  const _HistorySkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Shimmer(
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        children: [
+          for (var i = 0; i < 6; i++)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 5),
+              child: SkeletonBox(height: 68, radius: Tokens.radiusCard),
+            ),
         ],
       ),
     );
@@ -116,7 +174,7 @@ class _Filters extends StatelessWidget {
           runSpacing: 8,
           children: [
             ActionChip(
-              avatar: const Icon(Icons.date_range, size: 18),
+              avatar: const Icon(LucideIcons.calendarRange, size: 18),
               label: Text(range),
               onPressed: () async {
                 final picked = await showDateRangePicker(

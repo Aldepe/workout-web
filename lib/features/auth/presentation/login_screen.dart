@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api_client.dart';
+import '../../../ui/motion.dart';
 import 'auth_controller.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -65,7 +67,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(Icons.fitness_center, size: 40, color: theme.colorScheme.primary),
+                    Icon(LucideIcons.dumbbell, size: 40, color: theme.colorScheme.primary),
                     const SizedBox(height: 12),
                     Text(
                       _registering ? 'Crear cuenta' : 'Entrar',
@@ -93,9 +95,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       Text(info, style: TextStyle(color: theme.colorScheme.error)),
                     ],
                     const SizedBox(height: 24),
-                    FilledButton(
-                      onPressed: _busy ? null : _submit,
-                      child: Text(_registering ? 'Registrarme' : 'Entrar'),
+                    ArrowButton(
+                      label: _registering ? 'Registrarme' : 'Entrar',
+                      icon: LucideIcons.arrowRight,
+                      busy: _busy,
+                      onPressed: _submit,
                     ),
                     TextButton(
                       onPressed: _busy ? null : () => setState(() => _registering = !_registering),

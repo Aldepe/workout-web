@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -9,6 +10,7 @@ import '../../../core/api_client.dart';
 import '../../stats/data/stats_repository.dart';
 import '../data/models.dart';
 import '../data/workouts_repository.dart';
+import '../../../ui/motion.dart';
 import '../../../ui/theme.dart';
 
 class NewWorkoutScreen extends ConsumerStatefulWidget {
@@ -43,6 +45,7 @@ class _NewWorkoutScreenState extends ConsumerState<NewWorkoutScreen> {
   WorkoutType _type = WorkoutType.strength;
   DateTime _performedAt = DateTime.now();
   bool _saving = false;
+  bool _saved = false;
   String? _error;
 
   @override
@@ -84,6 +87,10 @@ class _NewWorkoutScreenState extends ConsumerState<NewWorkoutScreen> {
         ..invalidate(weeklyStatsProvider)
         ..invalidate(recordsProvider)
         ..invalidate(progressProvider);
+      if (!mounted) return;
+      // Show the check being drawn before closing, so the save is felt (ADR-0024).
+      setState(() => _saved = true);
+      await Future<void>.delayed(Motion.reduced(context) ? Motion.fast : Motion.slow * 1.4);
       if (mounted) Navigator.of(context).pop(true);
     } on DioException catch (e) {
       // 409: a previous attempt with this same key is still being processed.
@@ -106,113 +113,135 @@ class _NewWorkoutScreenState extends ConsumerState<NewWorkoutScreen> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Nuevo entreno')),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-          children: [
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final t in WorkoutType.values)
-                          ChoiceChip(
-                            label: Text(t.label),
-                            selected: _type == t,
-                            showCheckmark: false,
-                            labelStyle: TextStyle(color: _type == t ? Colors.white : null),
-                            onSelected: (_) => setState(() => _type = t),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 12,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        SizedBox(
-                          width: 150,
-                          child: TextFormField(
-                            controller: _duration,
-                            decoration: const InputDecoration(labelText: 'Duración (min)'),
-                            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                            validator: _positiveInt,
-                          ),
-                        ),
-                        OutlinedButton.icon(
-                          icon: const Icon(Icons.event, size: 18),
-                          label: Text(DateFormat('d MMM y, HH:mm', 'es').format(_performedAt)),
-                          onPressed: _pickDate,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 28),
-                    Text('Ejercicios', style: theme.textTheme.titleLarge),
-                    const SizedBox(height: 12),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final compact = constraints.maxWidth < 520;
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (!compact) const _ExerciseHeader(),
-                            for (final (index, row) in _rows.indexed)
-                              _ExerciseRowView(
-                                key: ObjectKey(row),
-                                number: index + 1,
-                                row: row,
-                                compact: compact,
-                                validator: _positiveInt,
-                                onRemove: _rows.length == 1
-                                    ? null
-                                    : () => setState(() => _rows.removeAt(index).dispose()),
-                              ),
-                          ],
-                        );
-                      },
-                    ),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: () => setState(() => _rows.add(_ExerciseRow())),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Añadir ejercicio'),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _notes,
-                      decoration: const InputDecoration(labelText: 'Notas'),
-                      maxLines: 2,
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: 16),
-                      Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+      body: Stack(
+        children: [
+          _form(theme),
+          if (_saved)
+            const Positioned.fill(
+              child: ColoredBox(
+                color: Tokens.background,
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AnimatedCheck(),
+                      SizedBox(height: 16),
+                      Text('Entreno guardado', style: TextStyle(fontWeight: FontWeight.w600)),
                     ],
-                    const SizedBox(height: 24),
-                    FilledButton.icon(
-                      onPressed: _saving ? null : _save,
-                      icon: _saving
-                          ? const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.check),
-                      label: const Text('Guardar entreno'),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ],
-        ),
+        ],
+      ),
+    );
+  }
+
+  Widget _form(ThemeData theme) {
+    return Form(
+      key: _formKey,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        children: [
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final t in WorkoutType.values)
+                        ChoiceChip(
+                          label: Text(t.label),
+                          selected: _type == t,
+                          showCheckmark: false,
+                          labelStyle: TextStyle(color: _type == t ? Colors.white : null),
+                          onSelected: (_) => setState(() => _type = t),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 150,
+                        child: TextFormField(
+                          controller: _duration,
+                          decoration: const InputDecoration(labelText: 'Duración (min)'),
+                          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                          validator: _positiveInt,
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        icon: const Icon(LucideIcons.calendar, size: 18),
+                        label: Text(DateFormat('d MMM y, HH:mm', 'es').format(_performedAt)),
+                        onPressed: _pickDate,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 28),
+                  Text('Ejercicios', style: theme.textTheme.titleLarge),
+                  const SizedBox(height: 12),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final compact = constraints.maxWidth < 520;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (!compact) const _ExerciseHeader(),
+                          for (final (index, row) in _rows.indexed)
+                            _ExerciseRowView(
+                              key: ObjectKey(row),
+                              number: index + 1,
+                              row: row,
+                              compact: compact,
+                              validator: _positiveInt,
+                              onRemove: _rows.length == 1
+                                  ? null
+                                  : () => setState(() => _rows.removeAt(index).dispose()),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => setState(() => _rows.add(_ExerciseRow())),
+                      icon: const Icon(LucideIcons.plus),
+                      label: const Text('Añadir ejercicio'),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _notes,
+                    decoration: const InputDecoration(labelText: 'Notas'),
+                    maxLines: 2,
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 16),
+                    Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+                  ],
+                  const SizedBox(height: 24),
+                  Align(
+                    child: ArrowButton(
+                      label: 'Guardar entreno',
+                      icon: LucideIcons.arrowRight,
+                      busy: _saving || _saved,
+                      onPressed: _save,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -334,7 +363,7 @@ class _ExerciseRowView extends StatelessWidget {
         child: IconButton(
           tooltip: 'Quitar',
           onPressed: onRemove,
-          icon: const Icon(Icons.close, size: 18),
+          icon: const Icon(LucideIcons.x, size: 18),
         ),
       ),
     ];
