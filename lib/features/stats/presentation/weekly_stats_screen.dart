@@ -1,9 +1,11 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../data/stats_repository.dart';
+import '../../../ui/motion.dart';
 import '../../../ui/theme.dart';
 import 'widgets.dart';
 
@@ -21,7 +23,7 @@ class WeeklyStatsScreen extends ConsumerWidget {
           IconButton(
             tooltip: 'Recargar',
             onPressed: () => ref.invalidate(weeklyStatsProvider),
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(LucideIcons.refreshCw),
           ),
         ],
       ),
@@ -29,18 +31,36 @@ class WeeklyStatsScreen extends ConsumerWidget {
         value: stats,
         onRetry: () => ref.invalidate(weeklyStatsProvider),
         data: (result) => _WeeklyContent(weeks: result.data),
+        skeleton: const _WeeklySkeleton(),
       ),
     );
   }
 }
 
-class _WeeklyContent extends StatelessWidget {
+class _WeeklyContent extends StatefulWidget {
   const _WeeklyContent({required this.weeks});
 
   final List<WeekStat> weeks;
 
   @override
+  State<_WeeklyContent> createState() => _WeeklyContentState();
+}
+
+class _WeeklyContentState extends State<_WeeklyContent> {
+  // Bars start at zero and grow on the first frame (ADR-0024).
+  bool _grown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _grown = true);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final weeks = widget.weeks;
     final theme = Theme.of(context);
     final totalWorkouts = weeks.fold<int>(0, (sum, w) => sum + w.workouts);
     final totalMinutes = weeks.fold<int>(0, (sum, w) => sum + w.minutes);
@@ -55,9 +75,15 @@ class _WeeklyContent extends StatelessWidget {
           spacing: 12,
           runSpacing: 12,
           children: [
-            _Kpi(label: 'Entrenos', value: '$totalWorkouts'),
-            _Kpi(label: 'Minutos', value: number.format(totalMinutes)),
-            _Kpi(label: 'Volumen (kg)', value: number.format(totalVolume.round())),
+            for (final (i, (label, value)) in [
+              ('Entrenos', totalWorkouts),
+              ('Minutos', totalMinutes),
+              ('Volumen (kg)', totalVolume.round()),
+            ].indexed)
+              Rise(
+                index: i,
+                child: _Kpi(label: label, value: value, format: number.format),
+              ),
           ],
         ),
         const SizedBox(height: 24),
@@ -66,6 +92,8 @@ class _WeeklyContent extends StatelessWidget {
         SizedBox(
           height: 280,
           child: BarChart(
+            duration: Motion.slow,
+            curve: Motion.rise,
             BarChartData(
               maxY: maxVolume == 0 ? 100 : maxVolume * 1.2,
               gridData: FlGridData(
@@ -120,7 +148,7 @@ class _WeeklyContent extends StatelessWidget {
                     x: i,
                     barRods: [
                       BarChartRodData(
-                        toY: week.volumeKg,
+                        toY: _grown || Motion.reduced(context) ? week.volumeKg : 0,
                         width: 26,
                         // Only the current week stands out; the rest are context (ADR-0023).
                         color: i == weeks.length - 1 ? Tokens.accent : Tokens.surfaceHighest,
@@ -138,10 +166,11 @@ class _WeeklyContent extends StatelessWidget {
 }
 
 class _Kpi extends StatelessWidget {
-  const _Kpi({required this.label, required this.value});
+  const _Kpi({required this.label, required this.value, required this.format});
 
   final String label;
-  final String value;
+  final num value;
+  final String Function(num) format;
 
   @override
   Widget build(BuildContext context) {
@@ -156,14 +185,38 @@ class _Kpi extends StatelessWidget {
             children: [
               Text(label, style: theme.textTheme.labelMedium),
               const SizedBox(height: 4),
-              Text(
-                value,
-                style: theme.textTheme.headlineSmall?.copyWith(fontFeatures: Tokens.tabular),
-              ),
+              CountUp(value: value, format: format, style: theme.textTheme.headlineSmall),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _WeeklySkeleton extends StatelessWidget {
+  const _WeeklySkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(16),
+      children: const [
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            SkeletonBox(width: 180, height: 84, radius: Tokens.radiusCard),
+            SkeletonBox(width: 180, height: 84, radius: Tokens.radiusCard),
+            SkeletonBox(width: 180, height: 84, radius: Tokens.radiusCard),
+          ],
+        ),
+        SizedBox(height: 24),
+        SkeletonBox(width: 260, height: 18),
+        SizedBox(height: 16),
+        SkeletonBox(height: 280, radius: Tokens.radiusCard),
+      ],
     );
   }
 }

@@ -1,9 +1,11 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../data/stats_repository.dart';
+import '../../../ui/motion.dart';
 import '../../../ui/theme.dart';
 import 'widgets.dart';
 
@@ -28,40 +30,56 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
           IconButton(
             tooltip: 'Recargar',
             onPressed: () => ref.invalidate(recordsProvider),
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(LucideIcons.refreshCw),
           ),
         ],
       ),
       body: AsyncBody(
         value: records,
         onRetry: () => ref.invalidate(recordsProvider),
+        skeleton: const _RecordsSkeleton(),
         data: (result) {
           if (result.data.isEmpty) {
             return const Center(child: Text('Registra ejercicios con peso para ver tus récords.'));
           }
           final selected = _selected ?? result.data.first.exercise;
+          final record = result.data.firstWhere(
+            (r) => r.exercise == selected,
+            orElse: () => result.data.first,
+          );
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              Center(
+                child: RiseSwitcher(
+                  child: _RecordHero(key: ValueKey(record.exercise), record: record),
+                ),
+              ),
+              const SizedBox(height: 20),
               Card(
+                clipBehavior: Clip.antiAlias,
                 child: Column(
                   children: [
-                    for (final record in result.data)
-                      ListTile(
-                        selected: record.exercise == selected,
-                        leading: Icon(
-                          Icons.emoji_events_outlined,
-                          color: record.exercise == selected ? Tokens.highlight : null,
+                    for (final (i, record) in result.data.indexed)
+                      Rise(
+                        key: ValueKey(record.exercise),
+                        index: i,
+                        child: ListTile(
+                          selected: record.exercise == selected,
+                          leading: Icon(
+                            LucideIcons.trophy,
+                            color: record.exercise == selected ? Tokens.highlight : null,
+                          ),
+                          title: Text(record.exercise),
+                          subtitle: Text(DateFormat('d MMM y', 'es').format(record.achievedAt)),
+                          trailing: Text(
+                            '${record.weightKg} kg × ${record.reps}',
+                            style: Theme.of(
+                              context,
+                            ).textTheme.titleMedium?.copyWith(fontFeatures: Tokens.tabular),
+                          ),
+                          onTap: () => setState(() => _selected = record.exercise),
                         ),
-                        title: Text(record.exercise),
-                        subtitle: Text(DateFormat('d MMM y', 'es').format(record.achievedAt)),
-                        trailing: Text(
-                          '${record.weightKg} kg × ${record.reps}',
-                          style: Theme.of(
-                            context,
-                          ).textTheme.titleMedium?.copyWith(fontFeatures: Tokens.tabular),
-                        ),
-                        onTap: () => setState(() => _selected = record.exercise),
                       ),
                   ],
                 ),
@@ -102,6 +120,7 @@ class _ProgressChart extends ConsumerWidget {
           child: AsyncBody(
             value: progress,
             onRetry: () => ref.invalidate(progressProvider(exercise)),
+            skeleton: const SkeletonBox(height: 260, radius: Tokens.radiusCard),
             data: (result) {
               final points = result.data;
               if (points.length < 2) {
@@ -110,6 +129,8 @@ class _ProgressChart extends ConsumerWidget {
                 );
               }
               return LineChart(
+                duration: Motion.slow,
+                curve: Motion.rise,
                 LineChartData(
                   gridData: FlGridData(
                     drawVerticalLine: false,
@@ -149,6 +170,7 @@ class _ProgressChart extends ConsumerWidget {
                   lineBarsData: [
                     LineChartBarData(
                       isCurved: true,
+
                       preventCurveOverShooting: true,
                       barWidth: 3,
                       color: Tokens.accent,
@@ -175,6 +197,77 @@ class _ProgressChart extends ConsumerWidget {
             },
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// The selected record, floating like the reference's achievement cards.
+class _RecordHero extends StatelessWidget {
+  const _RecordHero({super.key, required this.record});
+
+  final PersonalRecord record;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Floating(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(20, 16, 24, 16),
+        decoration: BoxDecoration(
+          color: Tokens.surfaceHigh,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Tokens.highlight.withValues(alpha: 0.15),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(LucideIcons.trophy, color: Tokens.highlight),
+            ),
+            const SizedBox(width: 14),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(record.exercise, style: theme.textTheme.labelMedium),
+                Text(
+                  '${record.weightKg} kg × ${record.reps}',
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    color: Tokens.highlight,
+                    fontFeatures: Tokens.tabular,
+                  ),
+                ),
+                Text(
+                  'récord · ${DateFormat('d MMM y', 'es').format(record.achievedAt)}',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RecordsSkeleton extends StatelessWidget {
+  const _RecordsSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(16),
+      children: const [
+        Center(child: SkeletonBox(width: 240, height: 88, radius: 20)),
+        SizedBox(height: 20),
+        SkeletonBox(height: 160, radius: Tokens.radiusCard),
+        SizedBox(height: 24),
+        SkeletonBox(height: 260, radius: Tokens.radiusCard),
       ],
     );
   }
