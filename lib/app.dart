@@ -7,6 +7,8 @@ import 'features/auth/presentation/login_screen.dart';
 import 'features/stats/presentation/records_screen.dart';
 import 'features/stats/presentation/weekly_stats_screen.dart';
 import 'features/workouts/presentation/history_screen.dart';
+import 'ui/adaptive_shell.dart';
+import 'ui/theme.dart';
 
 class WorkoutApp extends ConsumerWidget {
   const WorkoutApp({super.key});
@@ -17,7 +19,7 @@ class WorkoutApp extends ConsumerWidget {
     return MaterialApp(
       title: 'Workout',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: const Color(0xFF3B6FE0), useMaterial3: true),
+      theme: buildTheme(),
       locale: const Locale('es'),
       supportedLocales: const [Locale('es')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -39,57 +41,36 @@ class HomeShell extends ConsumerStatefulWidget {
 class _HomeShellState extends ConsumerState<HomeShell> {
   int _index = 0;
 
-  static const _destinations = [
+  static const _destinations = <ShellDestination>[
     (icon: Icons.list_alt, label: 'Historial'),
-    (icon: Icons.bar_chart, label: 'Estadísticas'),
-    (icon: Icons.emoji_events, label: 'Récords'),
+    (icon: Icons.bar_chart, label: 'Semana'),
+    (icon: Icons.emoji_events_outlined, label: 'Récords'),
   ];
 
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authControllerProvider);
     final email = auth is SignedIn ? auth.email : '';
-    return Scaffold(
-      body: Row(
-        children: [
-          NavigationRail(
-            selectedIndex: _index,
-            onDestinationSelected: (i) => setState(() => _index = i),
-            labelType: NavigationRailLabelType.all,
-            leading: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 16),
-              child: Icon(Icons.fitness_center, size: 32),
-            ),
-            trailing: Expanded(
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: IconButton(
-                    tooltip: 'Cerrar sesión ($email)',
-                    icon: const Icon(Icons.logout),
-                    onPressed: () => ref.read(authControllerProvider.notifier).logout(),
-                  ),
-                ),
-              ),
-            ),
-            destinations: [
-              for (final d in _destinations)
-                NavigationRailDestination(icon: Icon(d.icon), label: Text(d.label)),
-            ],
-          ),
-          const VerticalDivider(width: 1),
-          Expanded(
-            // Only the visible tab is mounted: Riverpod 3 pauses hidden consumers, so an
-            // IndexedStack would keep stale data on screen (troubleshooting #12).
-            child: switch (_index) {
-              0 => const HistoryScreen(),
-              1 => const WeeklyStatsScreen(),
-              _ => const RecordsScreen(),
-            },
-          ),
-        ],
-      ),
+    return AdaptiveShell(
+      brand: Icons.fitness_center,
+      title: 'workout',
+      destinations: _destinations,
+      index: _index,
+      onSelect: (i) => setState(() => _index = i),
+      actions: [
+        IconButton(
+          tooltip: 'Cerrar sesión ($email)',
+          icon: const Icon(Icons.logout),
+          onPressed: () => ref.read(authControllerProvider.notifier).logout(),
+        ),
+      ],
+      // Only the visible tab is mounted: Riverpod 3 pauses hidden consumers, so an
+      // IndexedStack would keep stale data on screen (troubleshooting #12).
+      body: switch (_index) {
+        0 => const HistoryScreen(),
+        1 => const WeeklyStatsScreen(),
+        _ => const RecordsScreen(),
+      },
     );
   }
 }
