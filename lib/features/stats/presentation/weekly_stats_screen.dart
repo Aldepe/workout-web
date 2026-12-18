@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../data/stats_repository.dart';
+import '../../../ui/theme.dart';
 import 'widgets.dart';
 
 class WeeklyStatsScreen extends ConsumerWidget {
@@ -14,7 +15,7 @@ class WeeklyStatsScreen extends ConsumerWidget {
     final stats = ref.watch(weeklyStatsProvider);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Estadísticas semanales'),
+        title: const Text('Tu semana'),
         actions: [
           if (stats.hasValue) CacheBadge(hit: stats.requireValue.cacheHit),
           IconButton(
@@ -67,10 +68,15 @@ class _WeeklyContent extends StatelessWidget {
           child: BarChart(
             BarChartData(
               maxY: maxVolume == 0 ? 100 : maxVolume * 1.2,
-              gridData: const FlGridData(drawVerticalLine: false),
+              gridData: FlGridData(
+                drawVerticalLine: false,
+                getDrawingHorizontalLine: (_) =>
+                    const FlLine(color: Tokens.surfaceHigh, strokeWidth: 1),
+              ),
               borderData: FlBorderData(show: false),
               barTouchData: BarTouchData(
                 touchTooltipData: BarTouchTooltipData(
+                  getTooltipColor: (_) => Tokens.surfaceHighest,
                   getTooltipItem: (group, _, rod, _) {
                     final week = weeks[group.x];
                     return BarTooltipItem(
@@ -84,8 +90,16 @@ class _WeeklyContent extends StatelessWidget {
               titlesData: FlTitlesData(
                 topTitles: const AxisTitles(),
                 rightTitles: const AxisTitles(),
-                leftTitles: const AxisTitles(
-                  sideTitles: SideTitles(showTitles: true, reservedSize: 48),
+                leftTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: 48,
+                    // Skip the off-grid label at the top (maxY has 20% headroom), it overlaps.
+                    getTitlesWidget: (value, meta) =>
+                        value == meta.max && value % meta.appliedInterval != 0
+                        ? const SizedBox.shrink()
+                        : SideTitleWidget(meta: meta, child: Text(meta.formattedValue)),
+                  ),
                 ),
                 bottomTitles: AxisTitles(
                   sideTitles: SideTitles(
@@ -107,9 +121,10 @@ class _WeeklyContent extends StatelessWidget {
                     barRods: [
                       BarChartRodData(
                         toY: week.volumeKg,
-                        width: 22,
-                        color: theme.colorScheme.primary,
-                        borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+                        width: 26,
+                        // Only the current week stands out; the rest are context (ADR-0023).
+                        color: i == weeks.length - 1 ? Tokens.accent : Tokens.surfaceHighest,
+                        borderRadius: BorderRadius.circular(13),
                       ),
                     ],
                   ),
@@ -135,13 +150,16 @@ class _Kpi extends StatelessWidget {
       width: 180,
       child: Card(
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(label, style: theme.textTheme.labelMedium),
               const SizedBox(height: 4),
-              Text(value, style: theme.textTheme.headlineSmall),
+              Text(
+                value,
+                style: theme.textTheme.headlineSmall?.copyWith(fontFeatures: Tokens.tabular),
+              ),
             ],
           ),
         ),

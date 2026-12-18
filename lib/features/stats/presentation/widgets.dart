@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api_client.dart';
+import '../../../ui/theme.dart';
 
 /// Small chip showing whether the API answered from its Redis cache.
 class CacheBadge extends StatelessWidget {
@@ -11,7 +12,6 @@ class CacheBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Tooltip(
       message: hit
           ? 'Servido desde la caché de Redis (X-Cache: HIT)'
@@ -20,7 +20,8 @@ class CacheBadge extends StatelessWidget {
         visualDensity: VisualDensity.compact,
         avatar: Icon(hit ? Icons.bolt : Icons.storage, size: 16),
         label: Text(hit ? 'caché HIT' : 'caché MISS'),
-        backgroundColor: hit ? scheme.tertiaryContainer : scheme.surfaceContainerHighest,
+        backgroundColor: hit ? Tokens.accentContainer : Tokens.surfaceHigh,
+        side: BorderSide.none,
       ),
     );
   }

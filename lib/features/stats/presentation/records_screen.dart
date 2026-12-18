@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../data/stats_repository.dart';
+import '../../../ui/theme.dart';
 import 'widgets.dart';
 
 class RecordsScreen extends ConsumerStatefulWidget {
@@ -48,12 +49,17 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
                     for (final record in result.data)
                       ListTile(
                         selected: record.exercise == selected,
-                        leading: const Icon(Icons.emoji_events_outlined),
+                        leading: Icon(
+                          Icons.emoji_events_outlined,
+                          color: record.exercise == selected ? Tokens.highlight : null,
+                        ),
                         title: Text(record.exercise),
                         subtitle: Text(DateFormat('d MMM y', 'es').format(record.achievedAt)),
                         trailing: Text(
                           '${record.weightKg} kg × ${record.reps}',
-                          style: Theme.of(context).textTheme.titleMedium,
+                          style: Theme.of(
+                            context,
+                          ).textTheme.titleMedium?.copyWith(fontFeatures: Tokens.tabular),
                         ),
                         onTap: () => setState(() => _selected = record.exercise),
                       ),
@@ -105,7 +111,16 @@ class _ProgressChart extends ConsumerWidget {
               }
               return LineChart(
                 LineChartData(
-                  gridData: const FlGridData(drawVerticalLine: false),
+                  gridData: FlGridData(
+                    drawVerticalLine: false,
+                    getDrawingHorizontalLine: (_) =>
+                        const FlLine(color: Tokens.surfaceHigh, strokeWidth: 1),
+                  ),
+                  lineTouchData: LineTouchData(
+                    touchTooltipData: LineTouchTooltipData(
+                      getTooltipColor: (_) => Tokens.surfaceHighest,
+                    ),
+                  ),
                   borderData: FlBorderData(show: false),
                   titlesData: FlTitlesData(
                     topTitles: const AxisTitles(),
@@ -136,10 +151,19 @@ class _ProgressChart extends ConsumerWidget {
                       isCurved: true,
                       preventCurveOverShooting: true,
                       barWidth: 3,
-                      color: theme.colorScheme.primary,
+                      color: Tokens.accent,
+                      dotData: FlDotData(
+                        checkToShowDot: (spot, bar) => spot.x == bar.spots.last.x,
+                        getDotPainter: (_, _, _, _) => FlDotCirclePainter(
+                          radius: 5,
+                          color: Tokens.text,
+                          strokeColor: Tokens.accent,
+                          strokeWidth: 2,
+                        ),
+                      ),
                       belowBarData: BarAreaData(
                         show: true,
-                        color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                        color: Tokens.accent.withValues(alpha: 0.18),
                       ),
                       spots: [
                         for (final (i, p) in points.indexed) FlSpot(i.toDouble(), p.maxWeightKg),
