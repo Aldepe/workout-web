@@ -1,0 +1,179 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import '../data/models.dart';
+import '../data/workouts_repository.dart';
+import 'history_controller.dart';
+import 'new_workout_screen.dart';
+
+class HistoryScreen extends ConsumerStatefulWidget {
+  const HistoryScreen({super.key});
+
+  @override
+  ConsumerState<HistoryScreen> createState() => _HistoryScreenState();
+}
+
+class _HistoryScreenState extends ConsumerState<HistoryScreen> {
+  final _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() {
+      if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 300) {
+        ref.read(historyControllerProvider.notifier).loadMore();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openNewWorkout() async {
+    final created = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => const NewWorkoutScreen()));
+    if (created == true) await ref.read(historyControllerProvider.notifier).refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(historyControllerProvider);
+    final controller = ref.read(historyControllerProvider.notifier);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Historial')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _openNewWorkout,
+        icon: const Icon(Icons.add),
+        label: const Text('Nuevo entreno'),
+      ),
+      body: Column(
+        children: [
+          _Filters(filters: state.filters, onChanged: controller.applyFilters),
+          if (state.error != null)
+            MaterialBanner(
+              content: Text(state.error!),
+              actions: [
+                TextButton(onPressed: controller.loadMore, child: const Text('Reintentar')),
+              ],
+            ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: controller.refresh,
+              child: state.items.isEmpty && !state.loading
+                  ? ListView(
+                      children: const [
+                        SizedBox(height: 120),
+                        Center(child: Text('Aún no hay entrenos. ¡Registra el primero!')),
+                      ],
+                    )
+                  : ListView.builder(
+                      controller: _scroll,
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                      itemCount: state.items.length + (state.reachedEnd ? 0 : 1),
+                      itemBuilder: (context, index) {
+                        if (index == state.items.length) {
+                          return const Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Center(child: CircularProgressIndicator()),
+                          );
+                        }
+                        return _WorkoutCard(workout: state.items[index]);
+                      },
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Filters extends StatelessWidget {
+  const _Filters({required this.filters, required this.onChanged});
+
+  final WorkoutFilters filters;
+  final ValueChanged<WorkoutFilters> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final day = DateFormat('d MMM y', 'es');
+    final range = filters.from == null
+        ? 'Cualquier fecha'
+        : '${day.format(filters.from!)} – ${day.format(filters.to!)}';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          ActionChip(
+            avatar: const Icon(Icons.date_range, size: 18),
+            label: Text(range),
+            onPressed: () async {
+              final picked = await showDateRangePicker(
+                context: context,
+                firstDate: DateTime(2020),
+                lastDate: DateTime.now().add(const Duration(days: 1)),
+              );
+              if (picked != null) {
+                onChanged(WorkoutFilters(from: picked.start, to: picked.end, type: filters.type));
+              }
+            },
+          ),
+          for (final type in WorkoutType.values)
+            FilterChip(
+              label: Text(type.label),
+              selected: filters.type == type,
+              onSelected: (selected) => onChanged(
+                WorkoutFilters(from: filters.from, to: filters.to, type: selected ? type : null),
+              ),
+            ),
+          if (filters.from != null || filters.type != null)
+            TextButton(
+              onPressed: () => onChanged(const WorkoutFilters()),
+              child: const Text('Limpiar filtros'),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WorkoutCard extends StatelessWidget {
+  const _WorkoutCard({required this.workout});
+
+  final Workout workout;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      child: ExpansionTile(
+        leading: CircleAvatar(child: Text(workout.type.label.characters.first)),
+        title: Text('${workout.type.label} · ${workout.durationMinutes} min'),
+        subtitle: Text(DateFormat("EEEE d 'de' MMMM, HH:mm", 'es').format(workout.performedAt)),
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        children: [
+          for (final e in workout.exercises)
+            ListTile(
+              dense: true,
+              title: Text(e.name),
+              trailing: Text(
+                '${e.sets} × ${e.reps}${e.weightKg == null ? '' : ' · ${e.weightKg} kg'}',
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+          if (workout.notes.isNotEmpty)
+            Align(alignment: Alignment.centerLeft, child: Text(workout.notes)),
+        ],
+      ),
+    );
+  }
+}
