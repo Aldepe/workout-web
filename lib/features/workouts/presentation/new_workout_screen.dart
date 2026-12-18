@@ -9,6 +9,7 @@ import '../../../core/api_client.dart';
 import '../../stats/data/stats_repository.dart';
 import '../data/models.dart';
 import '../data/workouts_repository.dart';
+import '../../../ui/theme.dart';
 
 class NewWorkoutScreen extends ConsumerStatefulWidget {
   const NewWorkoutScreen({super.key});
@@ -77,7 +78,7 @@ class _NewWorkoutScreenState extends ConsumerState<NewWorkoutScreen> {
     );
     try {
       await ref.read(workoutsRepositoryProvider).create(draft, idempotencyKey: _idempotencyKey);
-      // The stats screens stay alive in the shell's IndexedStack: mark them stale
+      // The stats providers outlive their screens (not autoDispose): mark them stale
       // so they refetch now (troubleshooting #11).
       ref
         ..invalidate(weeklyStatsProvider)
@@ -103,13 +104,12 @@ class _NewWorkoutScreenState extends ConsumerState<NewWorkoutScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final digits = [FilteringTextInputFormatter.digitsOnly];
     return Scaffold(
       appBar: AppBar(title: const Text('Nuevo entreno')),
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
             Center(
               child: ConstrainedBox(
@@ -118,109 +118,66 @@ class _NewWorkoutScreenState extends ConsumerState<NewWorkoutScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final t in WorkoutType.values)
+                          ChoiceChip(
+                            label: Text(t.label),
+                            selected: _type == t,
+                            showCheckmark: false,
+                            labelStyle: TextStyle(color: _type == t ? Colors.white : null),
+                            onSelected: (_) => setState(() => _type = t),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Wrap(
                       spacing: 12,
                       runSpacing: 12,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         SizedBox(
-                          width: 200,
-                          child: DropdownButtonFormField<WorkoutType>(
-                            initialValue: _type,
-                            decoration: const InputDecoration(labelText: 'Tipo'),
-                            items: [
-                              for (final t in WorkoutType.values)
-                                DropdownMenuItem(value: t, child: Text(t.label)),
-                            ],
-                            onChanged: (t) => setState(() => _type = t!),
-                          ),
-                        ),
-                        SizedBox(
-                          width: 140,
+                          width: 150,
                           child: TextFormField(
                             controller: _duration,
                             decoration: const InputDecoration(labelText: 'Duración (min)'),
-                            inputFormatters: digits,
+                            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                             validator: _positiveInt,
                           ),
                         ),
                         OutlinedButton.icon(
-                          icon: const Icon(Icons.event),
+                          icon: const Icon(Icons.event, size: 18),
                           label: Text(DateFormat('d MMM y, HH:mm', 'es').format(_performedAt)),
-                          onPressed: () async {
-                            final date = await showDatePicker(
-                              context: context,
-                              initialDate: _performedAt,
-                              firstDate: DateTime(2020),
-                              lastDate: DateTime.now(),
-                            );
-                            if (date != null) {
-                              setState(
-                                () => _performedAt = DateTime(
-                                  date.year,
-                                  date.month,
-                                  date.day,
-                                  _performedAt.hour,
-                                  _performedAt.minute,
-                                ),
-                              );
-                            }
-                          },
+                          onPressed: _pickDate,
                         ),
                       ],
                     ),
-                    const SizedBox(height: 24),
-                    Text('Ejercicios', style: theme.textTheme.titleMedium),
-                    const SizedBox(height: 8),
-                    for (final (index, row) in _rows.indexed)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(height: 28),
+                    Text('Ejercicios', style: theme.textTheme.titleLarge),
+                    const SizedBox(height: 12),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final compact = constraints.maxWidth < 520;
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Expanded(
-                              flex: 3,
-                              child: TextFormField(
-                                controller: row.name,
-                                decoration: const InputDecoration(labelText: 'Ejercicio'),
-                                validator: (v) =>
-                                    (v == null || v.trim().isEmpty) ? 'Obligatorio' : null,
+                            if (!compact) const _ExerciseHeader(),
+                            for (final (index, row) in _rows.indexed)
+                              _ExerciseRowView(
+                                key: ObjectKey(row),
+                                number: index + 1,
+                                row: row,
+                                compact: compact,
+                                validator: _positiveInt,
+                                onRemove: _rows.length == 1
+                                    ? null
+                                    : () => setState(() => _rows.removeAt(index).dispose()),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            for (final (label, controller) in [
-                              ('Series', row.sets),
-                              ('Reps', row.reps),
-                            ])
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: SizedBox(
-                                  width: 72,
-                                  child: TextFormField(
-                                    controller: controller,
-                                    decoration: InputDecoration(labelText: label),
-                                    inputFormatters: digits,
-                                    validator: _positiveInt,
-                                  ),
-                                ),
-                              ),
-                            SizedBox(
-                              width: 96,
-                              child: TextFormField(
-                                controller: row.weight,
-                                decoration: const InputDecoration(labelText: 'Kg'),
-                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Quitar',
-                              onPressed: _rows.length == 1
-                                  ? null
-                                  : () => setState(() => _rows.removeAt(index).dispose()),
-                              icon: const Icon(Icons.remove_circle_outline),
-                            ),
                           ],
-                        ),
-                      ),
+                        );
+                      },
+                    ),
                     Align(
                       alignment: Alignment.centerLeft,
                       child: TextButton.icon(
@@ -255,6 +212,220 @@ class _NewWorkoutScreenState extends ConsumerState<NewWorkoutScreen> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickDate() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _performedAt,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now(),
+    );
+    if (date != null) {
+      setState(
+        () => _performedAt = DateTime(
+          date.year,
+          date.month,
+          date.day,
+          _performedAt.hour,
+          _performedAt.minute,
+        ),
+      );
+    }
+  }
+}
+
+/// Column widths of the exercise table, shared by the header and every row.
+abstract final class _Cols {
+  static const number = 32.0;
+  static const sets = 72.0;
+  static const reps = 72.0;
+  static const weight = 88.0;
+  static const action = 40.0;
+  static const gap = 8.0;
+}
+
+class _ExerciseHeader extends StatelessWidget {
+  const _ExerciseHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(
+      context,
+    ).textTheme.labelSmall?.copyWith(color: Tokens.textMuted, letterSpacing: 1.1);
+    Widget cell(String text, double width) => SizedBox(
+      width: width,
+      child: Text(text, textAlign: TextAlign.center, style: style),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
+      child: Row(
+        children: [
+          cell('#', _Cols.number),
+          const SizedBox(width: _Cols.gap),
+          Expanded(child: Text('EJERCICIO', style: style)),
+          const SizedBox(width: _Cols.gap),
+          cell('SERIES', _Cols.sets),
+          const SizedBox(width: _Cols.gap),
+          cell('REPES', _Cols.reps),
+          const SizedBox(width: _Cols.gap),
+          cell('KG', _Cols.weight),
+          const SizedBox(width: _Cols.action),
+        ],
+      ),
+    );
+  }
+}
+
+/// One exercise as a row of cells (ADR-0023): sets, reps and weight are stored
+/// per exercise by the API, so a row is an exercise, not a single set.
+class _ExerciseRowView extends StatelessWidget {
+  const _ExerciseRowView({
+    super.key,
+    required this.number,
+    required this.row,
+    required this.compact,
+    required this.validator,
+    required this.onRemove,
+  });
+
+  final int number;
+  final _ExerciseRow row;
+  final bool compact;
+  final FormFieldValidator<String> validator;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final digits = [FilteringTextInputFormatter.digitsOnly];
+    final name = TextFormField(
+      controller: row.name,
+      decoration: const InputDecoration(hintText: 'Ejercicio', fillColor: Tokens.surfaceHighest),
+      validator: (v) => (v == null || v.trim().isEmpty) ? 'Obligatorio' : null,
+    );
+    final cells = [
+      _Cell(
+        controller: row.sets,
+        width: _Cols.sets,
+        hint: compact ? 'series' : null,
+        formatters: digits,
+        validator: validator,
+      ),
+      const SizedBox(width: _Cols.gap),
+      _Cell(
+        controller: row.reps,
+        width: _Cols.reps,
+        hint: compact ? 'repes' : null,
+        formatters: digits,
+        validator: validator,
+      ),
+      const SizedBox(width: _Cols.gap),
+      _Cell(
+        controller: row.weight,
+        width: _Cols.weight,
+        hint: 'kg',
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      ),
+      SizedBox(
+        width: _Cols.action,
+        child: IconButton(
+          tooltip: 'Quitar',
+          onPressed: onRemove,
+          icon: const Icon(Icons.close, size: 18),
+        ),
+      ),
+    ];
+    final badge = Container(
+      width: _Cols.number,
+      height: _Cols.number,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(color: Tokens.surfaceHighest, shape: BoxShape.circle),
+      child: Text('$number', style: const TextStyle(fontWeight: FontWeight.w600)),
+    );
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(color: Tokens.surfaceHigh, borderRadius: BorderRadius.circular(14)),
+      child: compact
+          ? Column(
+              children: [
+                Row(
+                  children: [
+                    badge,
+                    const SizedBox(width: _Cols.gap),
+                    Expanded(child: name),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(mainAxisAlignment: MainAxisAlignment.end, children: cells),
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(padding: const EdgeInsets.only(top: 8), child: badge),
+                const SizedBox(width: _Cols.gap),
+                Expanded(child: name),
+                const SizedBox(width: _Cols.gap),
+                ...cells,
+              ],
+            ),
+    );
+  }
+}
+
+class _Cell extends StatelessWidget {
+  const _Cell({
+    required this.controller,
+    required this.width,
+    this.hint,
+    this.formatters,
+    this.validator,
+    this.keyboardType,
+  });
+
+  final TextEditingController controller;
+  final double width;
+  final String? hint;
+  final List<TextInputFormatter>? formatters;
+  final FormFieldValidator<String>? validator;
+  final TextInputType? keyboardType;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: width,
+      child: TextFormField(
+        controller: controller,
+        textAlign: TextAlign.center,
+        keyboardType: keyboardType,
+        inputFormatters: formatters,
+        validator: validator,
+        style: const TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          fontFeatures: Tokens.tabular,
+        ),
+        decoration: InputDecoration(
+          hintText: hint,
+          fillColor: Tokens.background,
+          errorStyle: const TextStyle(fontSize: 10),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(Tokens.radiusField),
+            borderSide: const BorderSide(color: Tokens.surfaceHighest),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(Tokens.radiusField),
+            borderSide: const BorderSide(color: Tokens.accent, width: 1.5),
+          ),
+          errorBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(Tokens.radiusField),
+            borderSide: const BorderSide(color: Tokens.danger),
+          ),
         ),
       ),
     );

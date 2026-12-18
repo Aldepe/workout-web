@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../data/models.dart';
 import '../data/workouts_repository.dart';
 import 'history_controller.dart';
+import '../../../ui/theme.dart';
 import 'new_workout_screen.dart';
 
 class HistoryScreen extends ConsumerStatefulWidget {
@@ -108,38 +109,41 @@ class _Filters extends StatelessWidget {
         : '${day.format(filters.from!)} – ${day.format(filters.to!)}';
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          ActionChip(
-            avatar: const Icon(Icons.date_range, size: 18),
-            label: Text(range),
-            onPressed: () async {
-              final picked = await showDateRangePicker(
-                context: context,
-                firstDate: DateTime(2020),
-                lastDate: DateTime.now().add(const Duration(days: 1)),
-              );
-              if (picked != null) {
-                onChanged(WorkoutFilters(from: picked.start, to: picked.end, type: filters.type));
-              }
-            },
-          ),
-          for (final type in WorkoutType.values)
-            FilterChip(
-              label: Text(type.label),
-              selected: filters.type == type,
-              onSelected: (selected) => onChanged(
-                WorkoutFilters(from: filters.from, to: filters.to, type: selected ? type : null),
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ActionChip(
+              avatar: const Icon(Icons.date_range, size: 18),
+              label: Text(range),
+              onPressed: () async {
+                final picked = await showDateRangePicker(
+                  context: context,
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime.now().add(const Duration(days: 1)),
+                );
+                if (picked != null) {
+                  onChanged(WorkoutFilters(from: picked.start, to: picked.end, type: filters.type));
+                }
+              },
+            ),
+            for (final type in WorkoutType.values)
+              FilterChip(
+                label: Text(type.label),
+                selected: filters.type == type,
+                onSelected: (selected) => onChanged(
+                  WorkoutFilters(from: filters.from, to: filters.to, type: selected ? type : null),
+                ),
               ),
-            ),
-          if (filters.from != null || filters.type != null)
-            TextButton(
-              onPressed: () => onChanged(const WorkoutFilters()),
-              child: const Text('Limpiar filtros'),
-            ),
-        ],
+            if (filters.from != null || filters.type != null)
+              TextButton(
+                onPressed: () => onChanged(const WorkoutFilters()),
+                child: const Text('Limpiar filtros'),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -154,10 +158,18 @@ class _WorkoutCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Card(
-      margin: const EdgeInsets.symmetric(vertical: 6),
+      margin: const EdgeInsets.symmetric(vertical: 5),
+      clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
-        leading: CircleAvatar(child: Text(workout.type.label.characters.first)),
-        title: Text('${workout.type.label} · ${workout.durationMinutes} min'),
+        leading: CircleAvatar(
+          backgroundColor: Tokens.accentContainer,
+          foregroundColor: Tokens.onAccentContainer,
+          child: Text(workout.type.label.characters.first),
+        ),
+        title: Text(
+          '${workout.type.label} · ${workout.durationMinutes} min',
+          style: theme.textTheme.titleMedium,
+        ),
         subtitle: Text(DateFormat("EEEE d 'de' MMMM, HH:mm", 'es').format(workout.performedAt)),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         children: [
@@ -167,7 +179,7 @@ class _WorkoutCard extends StatelessWidget {
               title: Text(e.name),
               trailing: Text(
                 '${e.sets} × ${e.reps}${e.weightKg == null ? '' : ' · ${e.weightKg} kg'}',
-                style: theme.textTheme.bodyMedium,
+                style: theme.textTheme.bodyMedium?.copyWith(fontFeatures: Tokens.tabular),
               ),
             ),
           if (workout.notes.isNotEmpty)
