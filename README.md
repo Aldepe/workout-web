@@ -46,7 +46,7 @@ lib/
     auth/          login, registro, estado de sesión
     workouts/      modelos, historial con scroll infinito, formulario
     stats/         semanas (barras), récords y progreso (líneas)
-  ui/              tema y navegación adaptativa, compartidos con workout-lab
+  ui/              tema, movimiento y navegación adaptativa, compartidos con workout-lab
 assets/fonts/      DM Sans y Albert Sans empaquetadas (licencia OFL)
 nginx/             plantilla de configuración del proxy
 ```
@@ -54,6 +54,8 @@ nginx/             plantilla de configuración del proxy
 ## Diseño
 
 Oscuro, con un único acento azul, titulares en DM Sans y texto en Albert Sans, y botones en píldora. La navegación es un rail lateral en pantallas anchas y una barra inferior en móvil. Los ejercicios se registran en una tabla de celdas (`SERIES / REPES / KG`). Las fuentes van empaquetadas: la app no hace peticiones a terceros ([ADR-0023](https://github.com/Aldepe/workout-api/blob/main/docs/decisions/0023-sistema-visual-de-los-clientes.md)).
+
+El movimiento sigue una sola curva (la `headline-rise` de la referencia): las pestañas cambian con una subida y un fundido, el contenido entra en cascada con contadores, los esqueletos sustituyen a los spinners y la píldora «Nuevo entreno» se transforma en el formulario. Los iconos son Lucide, y todo respeta la opción del sistema de reducir movimiento ([ADR-0024](https://github.com/Aldepe/workout-api/blob/main/docs/decisions/0024-movimiento-e-iconografia.md)).
 
 ## Tests
 
